@@ -199,6 +199,26 @@ def _extract_array(src: str, varname: str):
 
 def load_data(repo: Path) -> dict:
     src = (repo / "index.html").read_text(encoding="utf-8")
+    # 2026-12-17: 경량화(fetch data/*.json) 구조는 HTML 안에 DATA 가 없다 — JSON 파일에서 읽는다.
+    if "__siteData" in src and "get('core')" in src:
+        def _j(name):
+            p = repo / "data" / (name + ".json")
+            if not p.is_file():
+                return None
+            return json.loads(p.read_text(encoding="utf-8"))
+        core = _j("core") or {}
+        data = dict(core) if isinstance(core, dict) else {}
+        for key, fname in (("places", "places"), ("kids", "kids"), ("events", "events"), ("deals", "deals")):
+            v = _j(fname)
+            if v is not None:
+                data[key] = v
+        return data
+    return _load_data_inline(repo)
+
+
+
+def _load_data_inline(repo: Path) -> dict:
+    src = (repo / "index.html").read_text(encoding="utf-8")
     data = _extract_object(src)
     # 병의원 데이터가 별도 파일로 분리된 사이트(iksan, jeongeup 등) 병합
     for m in re.finditer(r'<script src="([^"]*data-[^"]+\.js)"', src):
